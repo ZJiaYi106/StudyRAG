@@ -4,8 +4,12 @@ StudyRAG 配置管理
 所有密钥类配置绝不硬编码，必须从环境变量读取
 """
 
-from pydantic import Field, SecretStr
+from pathlib import Path
+
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings
+
+BACKEND_DIR = Path(__file__).resolve().parents[1]
 
 
 class Settings(BaseSettings):
@@ -72,9 +76,14 @@ class Settings(BaseSettings):
     # --- CORS ---
     cors_origins: str = "http://localhost:5173,http://localhost:3000"
 
-    # 声明 .env 文件路径（pydantic-settings 默认会从当前目录向上查找）
+    @field_validator("upload_dir")
+    @classmethod
+    def resolve_upload_dir(cls, value: str) -> str:
+        return str(BACKEND_DIR / value)
+
+    # 兼容旧的 backend/.env，环境变量仍优先于文件。
     model_config = {
-        "env_file": ".env",
+        "env_file": (BACKEND_DIR.parent / ".env", BACKEND_DIR / ".env"),
         "env_file_encoding": "utf-8",
         "extra": "ignore",  # 忽略 .env 中未定义的额外字段
     }

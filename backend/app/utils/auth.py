@@ -14,6 +14,7 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from jose import JWTError, jwt
 
 from app.config import settings
+from app.utils.user_store import find_user
 
 # --- JWT ---
 # HTTPBearer: FastAPI 提供的依赖，自动从请求头提取 Bearer token
@@ -94,7 +95,8 @@ async def get_current_user(
         )
 
     username = payload.get("sub")
-    if username is None:
+    # 检索层用空值表示所有者不限，不能让空用户名进入用户请求。
+    if not isinstance(username, str) or not username.strip() or find_user(username) is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="无效的登录凭证。",

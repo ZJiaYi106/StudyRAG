@@ -216,6 +216,7 @@ class TestDeleteDocument:
         """删除存在的文档应返回成功消息"""
         mock_get.return_value = {
             "id": "abc123",
+            "owner": "test_user",
             "filename": "lecture.pdf",
             "file_type": "pdf",
             "chunk_count": 15,
