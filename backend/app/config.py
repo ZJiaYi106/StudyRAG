@@ -21,19 +21,19 @@ class Settings(BaseSettings):
     llm_api_key: SecretStr
     llm_api_base: str = "https://api.openai.com/v1"
     llm_model: str = "gpt-4o"
+    graph_extraction_enabled: bool = True
 
     # --- Embedding 配置（OpenAI API 兼容接口） ---
     embedding_api_key: SecretStr
     embedding_api_base: str = "https://api.openai.com/v1"
     embedding_model: str = "text-embedding-3-small"
 
-    # --- VLM 视觉模型配置（图片理解，OpenAI API 兼容接口） ---
-    # 用于 OCR 增强中的图表/插图内容描述；必须选择支持图片输入的模型
-    # （如智谱 glm-4v-flash，免费；llm_model 是纯文本模型，不可复用）
-    # vlm_api_key 不填时回退到 embedding_api_key（同一智谱平台可直接复用）
-    vlm_api_key: SecretStr = SecretStr("")
-    vlm_api_base: str = "https://open.bigmodel.cn/api/paas/v4"
-    vlm_model: str = "glm-4v-flash"
+    # 开启后，PDF 图表和问答共用同一套 LLM 配置。离线导入时禁止发送图片。
+    pdf_vision_enabled: bool = False
+
+    @property
+    def pdf_vision_active(self) -> bool:
+        return self.pdf_vision_enabled and bool(self.llm_api_key.get_secret_value().strip())
 
     # --- Chroma 向量数据库 ---
     chroma_mode: str = "embedded"      # "embedded"（本地）或 "remote"（Docker 服务）
@@ -48,7 +48,7 @@ class Settings(BaseSettings):
     # --- 文本切分参数 ---
     chunk_strategy: str = Field(
         default="recursive",
-        description="默认分块策略：recursive / token / character",
+        description="默认分块策略：recursive / token / character / structure / semantic / sliding_window / parent_child",
     )
     chunk_size: int = Field(default=1000, ge=50, le=8000)
     chunk_overlap: int = Field(default=200, ge=0, le=2000)
@@ -56,6 +56,8 @@ class Settings(BaseSettings):
     # --- 检索参数 ---
     top_k: int = Field(default=4, ge=1, le=20)
     similarity_threshold: float = Field(default=0.5, ge=0.0, le=1.0)
+    sparse_min_coverage: float = Field(default=0.50, ge=0.0, le=1.0)
+    rerank_min_score: float = Field(default=0.25, ge=0.0, le=1.0)
 
     # --- JWT 认证 ---
     jwt_secret: str = "studyarag-secret-change-in-production"
@@ -66,11 +68,9 @@ class Settings(BaseSettings):
 
     # --- 混合检索开关 ---
     hybrid_enable_sparse: bool = True       # BM25 关键词检索
-    hybrid_enable_rerank: bool = True       # Cross-Encoder 重排（首次需下载 2.27GB 模型）
-    rerank_model_path: str = "BAAI/bge-reranker-v2-m3"  # 重排模型：HF 模型名或本地目录
-    # 服务启动时是否自动加载重排模型进内存。
-    # 本地开发建议 False（前端手动点加载，避免首次下载阻塞/被 --reload 中断）；
-    # 生产服务器建议 True（需先预下载模型到 HF 缓存，启动后秒级读本地加载）。
+    hybrid_enable_rerank: bool = True
+    rerank_model_path: str = "BAAI/bge-reranker-v2-m3"
+    # 在后台加载，不阻塞服务启动。离线测试可显式关闭。
     rerank_autoload: bool = False
 
     # --- CORS ---

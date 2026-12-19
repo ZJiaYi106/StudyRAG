@@ -1,0 +1,47 @@
+/* --- Markdown 渲染（AI 回答） --- */
+.markdown-body > :first-child { margin-top: 0; }
+.markdown-body > :last-child { margin-bottom: 0; }
+.markdown-body h1, .markdown-body h2, .markdown-body h3,
+.markdown-body h4, .markdown-body h5, .markdown-body h6 {
+  margin: 14px 0 6px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.markdown-body h1 { font-size: 1.1rem; }
+.markdown-body h2 { font-size: 1.05rem; }
+.markdown-body p { margin: 0 0 8px; }
+.markdown-body ul, .markdown-body ol { margin: 4px 0 8px; padding-left: 1.3em; }
+.markdown-body li { margin-bottom: 4px; }
+.markdown-body strong { font-weight: 700; }
+.markdown-body em { font-style: italic; }
+.markdown-body code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.85em;
+  background: var(--surface-sunken, rgba(127, 127, 127, 0.12));
+}
+.markdown-body pre {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  overflow-x: auto;
+  background: var(--surface-sunken, rgba(127, 127, 127, 0.12));
+}
+.markdown-body pre code { padding: 0; background: none; }
+.markdown-body blockquote {
+  margin: 8px 0;
+  padding: 2px 12px;
+  border-left: 3px solid var(--accent);
+  color: var(--ink-muted);
+}
+.markdown-body table { border-collapse: collapse; margin: 8px 0; font-size: 0.85em; }
+.markdown-body th, .markdown-body td {
+  padding: 5px 10px;
+  border: 1px solid var(--border-light);
+  text-align: left;
+}
+.markdown-body th { background: var(--surface-sunken, rgba(127, 127, 127, 0.08)); }
+.markdown-body hr { margin: 12px 0; border: none; border-top: 1px solid var(--border-light); }
+.markdown-body a { color: var(--accent); }

@@ -22,19 +22,10 @@ class DenseRetriever(BaseRetriever):
     - Sparse: 精确匹配 "TR-9012" 等编号，但不理解同义词
     """
 
-    def retrieve(self, query: str, top_k: int = 4, owner: str = "") -> List[SearchResult]:
-        results = similarity_search(query, k=top_k, owner=owner)
-        search_results = []
-        for doc, score in results:
-            search_results.append(SearchResult(
-                content=doc.page_content,
-                score=round(score, 4),
-                filename=doc.metadata.get("filename", ""),
-                page=doc.metadata.get("page"),
-                chapter=doc.metadata.get("chapter"),
-                document_id=doc.metadata.get("document_id", ""),
-                chunk_index=doc.metadata.get("chunk_index", 0),
-                source="dense",
-            ))
+    def retrieve(
+        self, query: str, top_k: int = 4, owner: str = "", document_ids: set[str] | None = None,
+    ) -> List[SearchResult]:
+        results = similarity_search(query, k=top_k, owner=owner, document_ids=document_ids)
+        search_results = [SearchResult.from_chunk(doc, score, "dense") for doc, score in results]
         logger.info(f"[Dense] 检索完成，返回 {len(search_results)} 条结果")
         return search_results

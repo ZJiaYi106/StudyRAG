@@ -4,14 +4,9 @@
  */
 
 /** 分块策略 */
-export type ChunkStrategy = "recursive" | "token" | "character";
-
-/** 分块策略选项（用于下拉菜单） */
-export interface ChunkStrategyOption {
-  value: ChunkStrategy;
-  label: string;
-  desc: string;
-}
+export type ChunkStrategy =
+  | "recursive" | "token" | "character" | "structure"
+  | "semantic" | "sliding_window" | "parent_child";
 
 /** 文档列表项 */
 export interface DocumentListItem {
@@ -21,6 +16,37 @@ export interface DocumentListItem {
   chunk_count: number;
   chunk_strategy: ChunkStrategy;
   created_at: string;
+  graph_status: "local" | "pending" | "ready" | "failed";
+}
+
+export interface GraphEdge {
+  source: string;
+  target: string;
+  kind: "reference" | "semantic";
+  score: number | null;
+}
+
+export interface DocumentGraph {
+  nodes: DocumentListItem[];
+  edges: GraphEdge[];
+}
+
+export interface GraphSource {
+  document_id: string;
+  location: string;
+  excerpt: string;
+}
+
+export interface GraphEntry {
+  id: string;
+  label: string;
+  kind: "topic" | "concept";
+  sources: GraphSource[];
+}
+
+export interface KnowledgeGraph extends DocumentGraph {
+  entries: GraphEntry[];
+  sections: GraphSource[];
 }
 
 /** 上传响应 */
@@ -39,6 +65,9 @@ export interface UploadOptions {
   chunkStrategy?: ChunkStrategy;
   chunkSize?: number;
   chunkOverlap?: number;
+  parentSize?: number;
+  parentOverlap?: number;
+  semanticThreshold?: number;
 }
 
 /** 注册请求 */
@@ -74,6 +103,7 @@ export interface DeleteResponse {
 export interface SourceInfo {
   filename: string;
   page: number | null;
+  page_end?: number | null;
   chapter: string | null;
   excerpt: string;
   score: number;
@@ -97,8 +127,11 @@ export interface HealthStatus {
   status: string;
   service: string;
   version: string;
+  graph_model?: string | null;
   chroma?: string;
-  document_count?: number;
+  document_count?: number | null;
+  chunk_count?: number | null;
+  registry?: string;
 }
 
 /** 重排模型选项 */
@@ -113,6 +146,11 @@ export interface RerankerModelOption {
 
 /** 重排模型状态 */
 export interface RerankerStatus {
+  progress?: {
+    phase: "downloading" | "verifying" | "loading" | "ready";
+    completed: number;
+    total: number;
+  } | null;
   loaded: boolean;
   loading: boolean;
   model: string | null;

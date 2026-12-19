@@ -7,7 +7,7 @@ WORKDIR /app
 
 # 安装系统依赖（PyMuPDF 需要）
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
+    build-essential tesseract-ocr tesseract-ocr-chi-sim \
     && rm -rf /var/lib/apt/lists/*
 
 # 安装 Python 依赖

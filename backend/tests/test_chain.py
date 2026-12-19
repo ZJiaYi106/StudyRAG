@@ -52,7 +52,7 @@ class TestAsk:
             {"content": "B", "filename": "b.pdf", "page": 2, "chapter": "Ch1", "score": 0.8},
         ]
 
-        with patch("app.services.chain._build_llm", return_value=_fake_llm("回答")):
+        with patch("app.services.chain._build_llm", return_value=_fake_llm("回答 [1][2]")):
             result = await ask("问题")
 
         assert len(result["sources"]) == 2
@@ -86,7 +86,7 @@ class TestAskStream:
         ]
 
         events = []
-        with patch("app.services.chain._build_llm", return_value=_fake_llm("流式回答")):
+        with patch("app.services.chain._build_llm", return_value=_fake_llm("流式回答 [1]")):
             async for evt in ask_stream("测试问题"):
                 events.append(self._parse(evt))
 
@@ -95,7 +95,7 @@ class TestAskStream:
         assert steps[-1] == "result", "最后一个事件应为 result"
 
         result_event = events[-1]
-        assert result_event["answer"] == "流式回答"
+        assert result_event["answer"] == "流式回答 [1]"
         assert result_event["sources"][0]["filename"] == "a.pdf"
 
     @patch("app.services.chain._full_search_sync")

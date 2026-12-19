@@ -1,114 +1,70 @@
-"""
-RAGAS 评测框架
-量化评估 RAG 系统的检索和生成质量。
-
-指标说明：
-- Faithfulness（忠实度）：回答是否有事实依据，是否可以从检索的上下文中推导出来
-- Context Recall（上下文召回率）：检索到的上下文是否包含了参考答案中的关键信息
-- Context Precision（上下文精确度）：检索结果中相关文档的排名是否靠前
-- Answer Relevancy（回答相关性）：回答是否与问题相关
-
-使用方式：
-  evaluator = RAGASEvaluator()
-  result = evaluator.evaluate(question, answer, contexts, ground_truth)
-"""
+"""使用 RAGAS 0.4 的单样本指标，直接传入文本和检索片段。"""
 
 import logging
-from typing import List, Dict, Any
+import math
+
+from openai import AsyncOpenAI
+
+from app.config import settings
 
 logger = logging.getLogger(__name__)
 
 
 class RAGASEvaluator:
-    """
-    RAGAS 评测器封装。
-    需要 ragas 库（pip install ragas）。
-    """
+    """同一轮评测复用模型客户端，结束后调用 aclose。"""
 
     def __init__(self):
-        self._available = self._check_ragas()
+        # 只在执行评测时导入，依赖异常由路由单独报告。
+        from ragas.embeddings.base import embedding_factory
+        from ragas.llms.base import llm_factory
+        from ragas.metrics.collections import (
+            AnswerRelevancy, ContextPrecisionWithReference, ContextPrecisionWithoutReference,
+            ContextRecall, Faithfulness,
+        )
 
-    def _check_ragas(self) -> bool:
-        try:
-            import ragas
-            return True
-        except ImportError:
-            logger.warning("[RAGAS] ragas 库未安装，评测功能不可用。pip install ragas")
-            return False
+        self.chat = AsyncOpenAI(
+            api_key=settings.llm_api_key.get_secret_value(), base_url=settings.llm_api_base,
+        )
+        self.embedding = AsyncOpenAI(
+            api_key=settings.embedding_api_key.get_secret_value(), base_url=settings.embedding_api_base,
+        )
+        llm = llm_factory(settings.llm_model, client=self.chat, temperature=0)
+        embeddings = embedding_factory("openai", model=settings.embedding_model, client=self.embedding)
+        self.faithfulness = Faithfulness(llm=llm)
+        self.relevancy = AnswerRelevancy(llm=llm, embeddings=embeddings)
+        self.precision = ContextPrecisionWithReference(llm=llm)
+        self.precision_without_reference = ContextPrecisionWithoutReference(llm=llm)
+        self.recall = ContextRecall(llm=llm)
 
-    def evaluate_single(
-        self,
-        question: str,
-        answer: str,
-        contexts: List[str],
-        ground_truth: str = "",
-    ) -> Dict[str, Any]:
-        """
-        对单条问答进行评测。
+    async def aclose(self):
+        await self.chat.close()
+        await self.embedding.close()
 
-        Args:
-            question: 用户问题
-            answer: LLM 生成的回答
-            contexts: 检索到的上下文文本列表
-            ground_truth: 参考答案（可选，用于 Context Recall）
+    async def evaluate_single(
+        self, question: str, answer: str, contexts: list[str], ground_truth: str = "",
+    ) -> dict[str, float | str]:
+        tasks = {
+            "faithfulness": (self.faithfulness, {"response": answer, "retrieved_contexts": contexts}),
+            "answer_relevancy": (self.relevancy, {"response": answer}),
+        }
+        if ground_truth:
+            reference = {"reference": ground_truth, "retrieved_contexts": contexts}
+            tasks["context_precision"] = (self.precision, reference)
+            tasks["context_recall"] = (self.recall, reference)
+        else:
+            tasks["context_precision"] = (
+                self.precision_without_reference, {"response": answer, "retrieved_contexts": contexts}
+            )
 
-        Returns:
-            {"faithfulness": float, "context_recall": float, ...}
-        """
-        if not self._available:
-            return {"error": "ragas 未安装"}
-
-        try:
-            from ragas.metrics import faithfulness, context_recall, context_precision, answer_relevancy
-            from ragas.llms import LangchainLLMWrapper
-            from langchain_openai import ChatOpenAI
-
-            # 使用项目的 LLM 配置
-            from app.config import settings
-            eval_llm = LangchainLLMWrapper(ChatOpenAI(
-                model=settings.llm_model,
-                openai_api_key=settings.llm_api_key.get_secret_value(),
-                openai_api_base=settings.llm_api_base,
-                temperature=0,
-            ))
-
-            # 构建评测数据集
-            from datasets import Dataset
-            dataset = Dataset.from_dict({
-                "question": [question],
-                "answer": [answer],
-                "contexts": [contexts],
-                "ground_truth": [ground_truth] if ground_truth else [""],
-            })
-
-            result = {}
-            # 逐项评测
+        scores = {}
+        for name, (metric, inputs) in tasks.items():
             try:
-                score = faithfulness.Faithfulness(llm=eval_llm).score(dataset)
-                result["faithfulness"] = round(float(score), 4)
-            except Exception as e:
-                result["faithfulness"] = f"error: {e}"
-
-            try:
-                score = context_precision.ContextPrecision(llm=eval_llm).score(dataset)
-                result["context_precision"] = round(float(score), 4)
-            except Exception as e:
-                result["context_precision"] = f"error: {e}"
-
-            if ground_truth:
-                try:
-                    score = context_recall.ContextRecall(llm=eval_llm).score(dataset)
-                    result["context_recall"] = round(float(score), 4)
-                except Exception as e:
-                    result["context_recall"] = f"error: {e}"
-
-            try:
-                score = answer_relevancy.AnswerRelevancy(llm=eval_llm).score(dataset)
-                result["answer_relevancy"] = round(float(score), 4)
-            except Exception as e:
-                result["answer_relevancy"] = f"error: {e}"
-
-            return result
-        except Exception as e:
-            logger.error(f"[RAGAS] 评测失败: {e}")
-            return {"error": str(e)}
+                result = await metric.ascore(user_input=question, **inputs)
+                score = float(result.value)
+                if not math.isfinite(score):
+                    raise ValueError("指标未返回有效数字")
+                scores[name] = round(score, 4)
+            except Exception as exc:
+                logger.warning("评测指标 %s 失败: %s", name, exc)
+                scores[name] = f"error: {exc}"
+        return scores

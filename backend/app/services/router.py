@@ -41,7 +41,7 @@ ROUTE_CONFIG = {
         "description": "事实查询——启用关键词检索 + 重排，高召回",
     },
     QueryType.CONCEPT: {
-        "top_k": 4,
+        "top_k": settings.top_k,
         "enable_sparse": True,
         "enable_rerank": True,
         "description": "概念解释——标准检索链路",

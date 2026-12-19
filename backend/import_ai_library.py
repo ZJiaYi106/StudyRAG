@@ -75,13 +75,14 @@ def init_settings():
     env = BACKEND.parent / ".env"
     if not env.exists() and not (BACKEND / ".env").exists():
         with open(env, "x", encoding="utf-8", opener=lambda p, flags: os.open(p, flags, 0o600)) as f:
-            f.write(f"EMBEDDING_MODEL={LOCAL_MODEL}\nEMBEDDING_API_KEY=\nVLM_MODEL=\n"
+            f.write(f"EMBEDDING_MODEL={LOCAL_MODEL}\nEMBEDDING_API_KEY=\n"
                     f"LLM_API_KEY=\nJWT_SECRET={secrets.token_urlsafe(48)}\n")
     from app.config import settings
     if settings.embedding_model != LOCAL_MODEL or settings.chroma_mode != "embedded":
         raise ValueError("需要嵌入式 Chroma 与 EMBEDDING_MODEL=local-multilingual-minilm。请勿混用不同模型的索引。")
     # 原文含文本层。本次离线导入不向视觉服务发送图片。
-    settings.vlm_model = ""
+    settings.pdf_vision_enabled = False
+    settings.graph_extraction_enabled = False
 
 
 def require_admin(create=False):

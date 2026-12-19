@@ -10,10 +10,11 @@ import pytest
 
 with patch.dict(os.environ, {
     "LLM_API_KEY": "offline-test", "EMBEDDING_API_KEY": "offline-test",
-    "EMBEDDING_MODEL": "text-embedding-3-small", "VLM_MODEL": "offline-test",
+    "EMBEDDING_MODEL": "text-embedding-3-small", "PDF_VISION_ENABLED": "true",
     "LLM_API_BASE": "http://127.0.0.1:1/v1", "EMBEDDING_API_BASE": "http://127.0.0.1:1/v1",
-    "VLM_API_BASE": "http://127.0.0.1:1/v1", "CHROMA_MODE": "embedded",
-    "RERANK_AUTOLOAD": "false", "ANONYMIZED_TELEMETRY": "false",
+    "CHROMA_MODE": "embedded",
+    "RERANK_MODEL_PATH": "BAAI/bge-reranker-v2-m3",
+    "RERANK_AUTOLOAD": "false", "ANONYMIZED_TELEMETRY": "false", "GRAPH_EXTRACTION_ENABLED": "false",
 }):
     from app.main import app
 

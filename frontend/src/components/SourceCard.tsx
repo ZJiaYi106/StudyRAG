@@ -4,6 +4,7 @@
  */
 
 import { useState } from "react";
+import Icon from "./Icon";
 import type { SourceInfo } from "../types";
 
 interface Props {
@@ -16,13 +17,15 @@ export default function SourceCard({ source, index }: Props) {
 
   return (
     <div className="source-card">
-      <div className="source-header" onClick={() => setExpanded(!expanded)}>
+      <button type="button" className="source-header" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
         <span className="source-index">[{index}]</span>
         <span className="source-file">{source.filename}</span>
-        {source.page && <span className="source-page">第 {source.page} 页</span>}
+        {source.page && <span className="source-page">
+          第 {source.page}{source.page_end ? `–${source.page_end}` : ""} 页
+        </span>}
         {source.chapter && <span className="source-chapter">{source.chapter}</span>}
-        <span className="source-toggle">{expanded ? "▲" : "▼"}</span>
-      </div>
+        <span className="source-toggle"><Icon name="down" size={16} /></span>
+      </button>
       {expanded && (
         <div className="source-body">
           <p className="source-excerpt">{source.excerpt}</p>

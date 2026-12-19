@@ -17,6 +17,7 @@ LangChain 组件 #4：Chroma VectorStore（向量存储）
 
 import os
 import logging
+from threading import Lock
 from typing import List, Tuple
 
 from langchain_core.documents import Document
@@ -38,7 +39,7 @@ CHROMA_PERSIST_DIR = os.path.join(
 
 # 全局单例
 _vectorstore: Chroma | None = None
-_current_collection_doc_count: int | None = None
+_store_lock = Lock()
 
 
 def get_vectorstore() -> Chroma:
@@ -58,7 +59,11 @@ def get_vectorstore() -> Chroma:
     """
     global _vectorstore
 
-    if _vectorstore is None:
+    if _vectorstore is not None:
+        return _vectorstore
+    with _store_lock:
+        if _vectorstore is not None:
+            return _vectorstore
         if settings.chroma_mode == "remote":
             # 远程模式：连接 Docker 中的独立 Chroma 服务
             import chromadb
@@ -134,11 +139,14 @@ def similarity_search(
     query: str,
     k: int | None = None,
     owner: str = "",
+    document_ids: set[str] | None = None,
 ) -> List[Tuple[Document, float]]:
     """
     检索最相似的 K 个文档片段。
     owner 参数用于多用户数据隔离——只检索该用户上传的文档。
     """
+    if document_ids is not None and not document_ids:
+        return []
     if k is None:
         k = settings.top_k
 
@@ -149,6 +157,10 @@ def similarity_search(
     query_vec = store._embedding_function.embed_query(query)
 
     where_filter = {"owner": owner} if owner else None
+    # 在 Top-K 之前过滤，避免未提交的批次挤掉有效片段。
+    if document_ids is not None:
+        ready_filter = {"document_id": {"$in": sorted(document_ids)}}
+        where_filter = {"$and": [where_filter, ready_filter]} if where_filter else ready_filter
     raw = store._collection.query(
         query_embeddings=[query_vec],
         n_results=k,
@@ -179,9 +191,19 @@ def similarity_search(
     return normalized
 
 
-# ================================================================
-# 删除操作
-# ================================================================
+def get_parent_texts(refs: set[str], owner: str) -> dict[str, str]:
+    """只读取本次入选的父块，一次批量查询，不给父块额外建立向量。"""
+    if not refs:
+        return {}
+    where = {"parent_ref": {"$in": sorted(refs)}}
+    if owner:
+        where = {"$and": [where, {"owner": owner}]}
+    data = get_vectorstore().get(where=where, include=["metadatas"])
+    return {
+        meta["parent_ref"]: meta["parent_text"]
+        for meta in data["metadatas"] or [] if meta and meta.get("parent_text")
+    }
+
 
 def delete_by_document_id(document_id: str) -> int:
     """
@@ -251,16 +273,5 @@ class ChromaIndexer(_BaseIndexer):
     def search(self, query: str, top_k: int = 4, owner: str = "") -> List[SearchResult]:
         """向量相似度搜索，按 owner 过滤"""
         results = similarity_search(query, k=top_k, owner=owner)
-        search_results = []
-        for doc, score in results:
-            search_results.append(SearchResult(
-                content=doc.page_content,
-                score=score,
-                filename=doc.metadata.get("filename", ""),
-                page=doc.metadata.get("page"),
-                chapter=doc.metadata.get("chapter"),
-                document_id=doc.metadata.get("document_id", ""),
-                chunk_index=doc.metadata.get("chunk_index", 0),
-                source="dense",
-            ))
+        search_results = [SearchResult.from_chunk(doc, score, "dense") for doc, score in results]
         return search_results

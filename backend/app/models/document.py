@@ -4,6 +4,7 @@
 """
 
 from datetime import datetime
+from typing import Literal
 from pydantic import BaseModel, Field
 
 
@@ -26,6 +27,41 @@ class DocumentListItem(BaseModel):
     chunk_count: int
     chunk_strategy: str = "recursive"
     created_at: datetime
+    graph_status: Literal["local", "pending", "ready", "failed"] = "local"
+
+
+class GraphEdge(BaseModel):
+    source: str
+    target: str
+    kind: Literal["reference", "semantic"]
+    score: float | None = None
+
+
+class DocumentGraph(BaseModel):
+    nodes: list[DocumentListItem]
+    edges: list[GraphEdge]
+
+
+class GraphSource(BaseModel):
+    document_id: str
+    location: str
+    excerpt: str
+
+
+class GraphEntry(BaseModel):
+    id: str
+    label: str
+    kind: Literal["topic", "concept"]
+    sources: list[GraphSource]
+
+
+class KnowledgeGraph(DocumentGraph):
+    entries: list[GraphEntry]
+    sections: list[GraphSource]
+
+
+class GraphExplanationRequest(BaseModel):
+    entry_id: str = Field(min_length=1, max_length=180)
 
 
 class DeleteResponse(BaseModel):

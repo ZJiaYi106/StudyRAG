@@ -1,0 +1,46 @@
+.glass-art {
+  position: relative;
+  width: 100%;
+  max-width: 500px;
+  aspect-ratio: 1.5;
+  margin-inline: auto;
+  flex: none;
+  user-select: none;
+  pointer-events: none;
+}
+.glass-art canvas, .paper-fallback {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+}
+.glass-art canvas {
+  opacity: 0;
+  mask-image: radial-gradient(ellipse 52% 54% at center, black 68%, transparent 100%);
+}
+.glass-art canvas[data-drawn] { opacity: 1; }
+.glass-art canvas[data-drawn] + .paper-fallback { display: none; }
+.paper-fallback {
+  background-image: linear-gradient(var(--border-light) 1px, transparent 1px), linear-gradient(90deg, var(--border-light) 1px, transparent 1px);
+  background-size: 30px 30px;
+  background-position: center;
+  mask-image: radial-gradient(ellipse 53% 54% at center, black 70%, transparent 100%);
+}
+.paper-fallback span {
+  position: absolute;
+  width: 49%;
+  height: 59%;
+  left: 25.5%;
+  top: 32%;
+  border-radius: 12%;
+  transform: scaleY(.55) rotate(35deg);
+  background: linear-gradient(130deg, #ffffffd1, #a5c0ee88 45%, #f4faffdd);
+  border: 2px solid #fff;
+  box-shadow: 1px 2px 3px #406ab08c, inset 0 0 7px 2px #fff, 8px 10px 0 #c0d4f9, 9px 11px 1px #5e7caa, 24px 27px 26px #162e6644;
+}
+.paper-fallback span:nth-child(2) { top: 18%; background: linear-gradient(115deg, #1150f9, #4aa7ff); }
+.paper-fallback span:nth-child(3) { top: 4%; display: grid; gap: 9%; padding: 9%; }
+.paper-fallback i { background: #395782; border-radius: 50px; opacity: .55; }
+.paper-fallback i:first-child { width: 50%; opacity: .94; }
+.paper-fallback i:nth-child(3) { background: #125ae7; width: 90%; opacity: 1; }
+.paper-fallback i:last-child { width: 60%; }

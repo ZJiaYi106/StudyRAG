@@ -1,0 +1,171 @@
+/* 分块选择器和阅读指南，使用应用的亮暗主题。 */
+.guide-launch {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  font-size: 0.77rem;
+  font-weight: 650;
+}
+.guide-launch:hover { color: var(--accent-hover); text-decoration: underline; }
+body:has(.chunk-guide[open]) { overflow: hidden; }
+
+.chunk-guide {
+  width: min(940px, calc(100% - 40px));
+  max-width: none;
+  height: min(685px, calc(100dvh - 56px));
+  max-height: none;
+  margin: auto;
+  border: 1px solid var(--border);
+  border-radius: 30px;
+  text-align: left;
+  color: var(--ink);
+  background: var(--surface-solid);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+.chunk-guide[open] {
+  animation: guide-open .38s cubic-bezier(.17,1.17,.33,1);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+@keyframes guide-open { from { opacity: 0; transform: scale(.95) translateY(10px); } }
+@keyframes guide-fade { from { opacity: 0; } }
+.chunk-guide::backdrop {
+  animation: guide-fade .28s;
+  background: rgba(12, 17, 34, 0.4);
+  backdrop-filter: blur(5px);
+}
+.chunk-guide button:focus-visible,
+.guide-launch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.guide-top, .guide-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 18px;
+  padding: 16px 24px;
+}
+.guide-top { border-bottom: 1px solid var(--border); }
+.guide-top h2 { font-size: 1.16rem; margin-right: auto; letter-spacing: -0.025em; }
+.guide-mode { width: 186px; --tabs-height: 40px; --tabs-font-size: 13px; }
+.guide-nav button:hover { background: var(--accent-wash); color: var(--accent); }
+.guide-layout { display: grid; grid-template-columns: 222px minmax(0, 1fr); min-height: 0; }
+.guide-mobile-picker { display: none; }
+.guide-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 13px;
+  background: var(--surface-soft);
+  border-right: 1px solid var(--border-light);
+  overflow-y: auto;
+}
+.guide-nav button {
+  border-radius: 16px;
+  transition: background .2s, color .2s;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 12px;
+  padding: 9px 14px;
+  font-size: 0.9rem;
+  font-weight: 650;
+  line-height: 1.45;
+}
+.guide-nav svg { color: var(--ink-secondary); flex-shrink: 0; }
+.guide-nav small { display: block; margin-top: 3px; font-weight: 400; color: var(--ink-secondary); }
+.guide-nav button[aria-pressed="true"] { color: var(--accent); background: var(--accent-ghost); }
+.guide-nav button[aria-pressed="true"] svg { color: var(--accent); }
+
+.strategy-article, .strategy-compare {
+  animation: rise .26s ease-out;
+  padding: 24px 30px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--ink-secondary);
+  font-size: 0.89rem;
+  line-height: 1.75;
+}
+.strategy-article h3 { font-size: 1.37rem; color: var(--ink); line-height: 1.35; }
+.strategy-method { margin-top: 8px; }
+.strategy-example {
+  margin: 18px 0 22px;
+  padding: 13px 17px;
+  background: var(--accent-wash);
+  border-left: 3px solid var(--accent-bright);
+  border-radius: 0 10px 10px 0;
+}
+.strategy-example strong, .strategy-advice strong {
+  display: block;
+  color: var(--accent);
+  margin-bottom: 4px;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.strategy-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 28px; }
+.strategy-facts dt {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 5px;
+  color: var(--ink);
+  font-weight: 700;
+}
+.strategy-facts svg { color: var(--success); background: var(--success-ghost); border-radius: 50%; padding: 2px; }
+.strategy-facts div:nth-child(even) svg { color: var(--danger); background: var(--danger-ghost); }
+.strategy-advice { margin-top: 20px; padding-top: 15px; border-top: 1px dashed var(--border); }
+.strategy-advice strong { color: var(--ink); }
+.guide-footer { border-top: 1px solid var(--border); }
+.guide-footer p { color: var(--ink-secondary); font-size: 0.79rem; }
+.guide-footer .liquid { min-width: 92px; }
+
+.strategy-compare { font-size: 0.83rem; padding-top: 0; }
+.strategy-compare table { border-spacing: 0; width: 100%; text-align: left; }
+.strategy-compare caption { padding: 17px 0; text-align: left; }
+.strategy-compare th, .strategy-compare td {
+  padding: 10px 11px;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--border-light);
+}
+.strategy-compare thead th {
+  position: sticky;
+  top: 0;
+  background: var(--canvas);
+  color: var(--ink);
+  white-space: nowrap;
+}
+.strategy-compare tbody th button { color: var(--accent); white-space: nowrap; min-height: 28px; }
+.strategy-compare tbody th button:hover { text-decoration: underline; }
+.strategy-compare tbody tr:hover { background: var(--accent-wash); }
+
+@media (max-width: 720px) {
+  .chunk-guide { width: calc(100% - 20px); height: calc(100dvh - 24px); border-radius: 16px; }
+  .guide-top, .guide-footer { padding: 12px 16px; gap: 9px; }
+  .guide-top h2 { font-size: 1rem; }
+  .guide-mode { width: 158px; --tabs-height: 36px; --tabs-font-size: 12px; }
+  .guide-close { height: 36px; width: 36px; }
+  .guide-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .guide-nav { display: none; }
+  .guide-mobile-picker { display: block; margin: 12px 16px 0; padding: 9px; font-size: 0.88rem; }
+  .strategy-article, .strategy-compare { padding: 16px 18px; }
+  .strategy-facts { grid-template-columns: 1fr; gap: 15px; }
+  .strategy-article h3 { font-size: 1.2rem; }
+  .guide-footer p { font-size: 0.72rem; }
+  .guide-footer .liquid { min-width: 70px; padding: 0 13px; }
+  .strategy-compare table, .strategy-compare caption, .strategy-compare tbody,
+  .strategy-compare tr, .strategy-compare td, .strategy-compare th { display: block; }
+  .strategy-compare caption { padding: 0 0 10px; }
+  .strategy-compare thead { display: none; }
+  .strategy-compare tr { padding: 12px 0; border-top: 1px solid var(--border); }
+  .strategy-compare td, .strategy-compare th { border: 0; padding: 3px 0; }
+  .strategy-compare th { font-size: 0.95rem; }
+  .strategy-compare td::before { content: attr(data-title); font-weight: 700; color: var(--ink); margin-right: 8px; }
+}
+@media (max-width: 400px) {
+  .guide-top { flex-wrap: wrap; }
+  .guide-mode { order: 1; width: 100%; }
+}

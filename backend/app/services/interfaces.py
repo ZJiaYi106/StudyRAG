@@ -55,13 +55,15 @@ class BaseSplitter(ABC):
         strategy: str = "recursive",
         chunk_size: Optional[int] = None,
         chunk_overlap: Optional[int] = None,
+        **options,
     ) -> List[Document]:
         """
         将 Document 列表切分为 chunk 列表。
 
         Args:
             docs: Loader 返回的 Document 列表
-            strategy: 分块策略（recursive / token / character）
+            strategy: 分块策略，见 splitter.VALID_STRATEGIES
+            options: 父块大小、父块重叠或语义相似度阈值
             chunk_size: 每个 chunk 的最大字符/token 数
             chunk_overlap: 相邻 chunk 的重叠大小
 
@@ -97,7 +99,9 @@ class BaseRetriever(ABC):
     """检索器抽象基类——所有检索策略的统一入口"""
 
     @abstractmethod
-    def retrieve(self, query: str, top_k: int = 4) -> List[SearchResult]:
+    def retrieve(
+        self, query: str, top_k: int = 4, owner: str = "", document_ids: set[str] | None = None,
+    ) -> List[SearchResult]:
         """
         根据查询检索最相关的文档片段。
 
@@ -119,7 +123,7 @@ class BaseReranker(ABC):
     """重排序器抽象基类"""
 
     @abstractmethod
-    def rerank(self, query: str, candidates: List[SearchResult]) -> List[SearchResult]:
+    def rerank(self, query: str, candidates: List[SearchResult], top_k: int = 4) -> List[SearchResult]:
         """
         对候选结果进行精排。
 

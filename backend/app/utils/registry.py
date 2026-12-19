@@ -1,54 +1,43 @@
-"""
-文档注册表
-用 JSON 文件追踪已上传文档的元数据（用于列表和删除）。
+"""文档注册表。旧数据未标记 state 的记录视为已提交。"""
 
-设计选择：使用简单的 JSON 文件而非数据库——
-- MVP 阶段不需要复杂的查询
-- 文档数量通常不会很大（几十到几百个）
-- JSON 文件可以直接用文本编辑器查看，方便调试
-"""
-
-import json
-import os
-import logging
 from datetime import datetime
-from typing import Optional
-from threading import Lock
+from pathlib import Path
 
-logger = logging.getLogger(__name__)
+from filelock import FileLock
 
-# 写锁，防止并发写入时数据损坏
-_lock = Lock()
+from app.utils.json_store import read_json, write_json
 
 
 def get_registry_path() -> str:
-    """获取注册表文件路径（与 Chroma 数据同目录）"""
-    base = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
-    data_dir = os.path.join(base, "data")
-    os.makedirs(data_dir, exist_ok=True)
-    return os.path.join(data_dir, "documents.json")
+    directory = Path(__file__).resolve().parents[2] / "data"
+    directory.mkdir(parents=True, exist_ok=True)
+    return str(directory / "documents.json")
+
+
+def operation_lock() -> FileLock:
+    """文档变更和启动恢复共用写锁。列表和检索不用等待耗时的向量化。"""
+    return FileLock(get_registry_path() + ".operations.lock")
 
 
 def load_registry() -> list[dict]:
-    """加载注册表，文件不存在时返回空列表"""
+    return read_json(get_registry_path(), [])
+
+
+def _upsert(record: dict) -> dict:
     path = get_registry_path()
-    if not os.path.exists(path):
-        return []
-
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except (json.JSONDecodeError, IOError) as e:
-        logger.error(f"读取注册表失败: {e}")
-        return []
+    with FileLock(path + ".lock"):
+        records = [r for r in load_registry() if r["id"] != record["id"]]
+        records.append(record)
+        write_json(path, records)
+    return record
 
 
-def save_registry(data: list[dict]) -> None:
-    """保存注册表"""
-    path = get_registry_path()
-    with _lock:
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
+def stage_record(document_id: str, owner: str, stored_name: str) -> None:
+    _upsert({"id": document_id, "state": "uploading", "owner": owner, "stored_name": stored_name})
+
+
+def mark_deleting(record: dict) -> None:
+    _upsert({**record, "state": "deleting"})
 
 
 def add_record(
@@ -59,51 +48,41 @@ def add_record(
     chunk_count: int,
     chunk_strategy: str = "recursive",
     owner: str = "",
+    stored_name: str | None = None,
 ) -> dict:
-    """添加一条文档记录"""
-    record = {
+    return _upsert({
         "id": document_id,
         "filename": filename,
+        "stored_name": stored_name,
         "file_type": file_type,
         "page_count": page_count,
         "chunk_count": chunk_count,
         "chunk_strategy": chunk_strategy,
         "owner": owner,
+        "state": "ready",
         "created_at": datetime.now().isoformat(),
-    }
-
-    all_records = load_registry()
-    all_records.append(record)
-    save_registry(all_records)
-
-    logger.info(f"[Registry] 已记录文档: {filename} (id={document_id})")
-    return record
+    })
 
 
-def get_record(document_id: str) -> Optional[dict]:
-    """查询单条记录"""
-    for record in load_registry():
-        if record["id"] == document_id:
-            return record
-    return None
+def get_record(document_id: str) -> dict | None:
+    return next((r for r in load_registry() if r["id"] == document_id), None)
 
 
 def list_records(owner: str = "") -> list[dict]:
-    """列出记录，可选按 owner 过滤，按创建时间降序"""
-    records = load_registry()
-    if owner:
-        records = [r for r in records if r.get("owner") == owner]
-    records.sort(key=lambda r: r.get("created_at", ""), reverse=True)
-    return records
+    records = [
+        r for r in load_registry()
+        if r.get("state", "ready") == "ready" and (not owner or r.get("owner") == owner)
+    ]
+    return sorted(records, key=lambda r: r.get("created_at", ""), reverse=True)
 
 
-def delete_record(document_id: str) -> Optional[dict]:
-    """删除一条记录，返回被删除的记录或 None"""
-    records = load_registry()
-    for i, record in enumerate(records):
-        if record["id"] == document_id:
-            deleted = records.pop(i)
-            save_registry(records)
-            logger.info(f"[Registry] 已删除记录: {document_id}")
-            return deleted
+def delete_record(document_id: str) -> dict | None:
+    path = get_registry_path()
+    with FileLock(path + ".lock"):
+        records = load_registry()
+        for i, record in enumerate(records):
+            if record["id"] == document_id:
+                records.pop(i)
+                write_json(path, records)
+                return record
     return None

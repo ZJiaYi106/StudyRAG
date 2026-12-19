@@ -114,10 +114,12 @@ class QueryRewriter:
             rewritten = future_rewrite.result()
             hyde_text = future_hyde.result()
 
+            # 三个名额中为有效的 HyDE 结果预留一个。
+            reserve = bool(hyde_text and hyde_text != question)
             for q in rewritten:
-                if q not in queries:
+                if q not in queries and q != hyde_text and len(queries) < (2 if reserve else 3):
                     queries.append(q)
-            if hyde_text and hyde_text not in queries:
+            if reserve:
                 queries.append(hyde_text)
         else:
             queries.extend(self._do_rewrite(question))

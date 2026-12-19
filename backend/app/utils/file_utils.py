@@ -3,9 +3,6 @@
 处理文件保存、格式校验
 """
 
-import os
-import uuid
-import shutil
 from pathlib import Path
 from fastapi import UploadFile
 
@@ -47,49 +44,26 @@ def validate_file(file: UploadFile) -> str:
             f"请上传以下格式：{', '.join(ALLOWED_EXTENSIONS)}"
         )
 
+    if file.size is not None and file.size > MAX_FILE_SIZE:
+        raise ValueError("文件不能超过 50MB")
     return ext
 
 
-async def save_upload_file(file: UploadFile, upload_dir: str) -> str:
-    """
-    将上传文件保存到指定目录，用 UUID 作为文件名以避免冲突。
-
-    Args:
-        file: FastAPI UploadFile 对象
-        upload_dir: 上传文件保存目录
-
-    Returns:
-        保存后的完整文件路径
-
-    Raises:
-        IOError: 文件保存失败
-    """
-    # 确保目录存在
-    os.makedirs(upload_dir, exist_ok=True)
-
-    # 用 UUID 重命名，保留原始扩展名
-    ext = Path(file.filename).suffix.lower()
-    safe_name = f"{uuid.uuid4().hex}{ext}"
-    file_path = os.path.join(upload_dir, safe_name)
-
-    try:
-        # 流式写入，防止大文件撑爆内存
-        with open(file_path, "wb") as buffer:
-            while chunk := await file.read(1024 * 1024):  # 每次读 1MB
-                buffer.write(chunk)
-    except Exception as e:
-        # 写入失败时清理半成品文件
-        if os.path.exists(file_path):
-            os.remove(file_path)
-        raise IOError(f"文件保存失败: {e}")
-
-    return file_path
+def save_upload_file(file: UploadFile, upload_dir: str, stored_name: str) -> str:
+    """在工作线程中按块写入，名称由路由生成并登记。"""
+    directory = Path(upload_dir)
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / stored_name
+    size = 0
+    with path.open("xb") as output:
+        while chunk := file.file.read(1024 * 1024):
+            size += len(chunk)
+            if size > MAX_FILE_SIZE:
+                raise ValueError("文件不能超过 50MB")
+            output.write(chunk)
+    return str(path)
 
 
 def remove_file(file_path: str) -> None:
-    """安全删除文件，不存在的文件静默忽略"""
-    try:
-        if os.path.exists(file_path):
-            os.remove(file_path)
-    except OSError:
-        pass  # 删除失败不阻塞主流程
+    # 失败时让调用方保留待清理状态，供重试。
+    Path(file_path).unlink(missing_ok=True)

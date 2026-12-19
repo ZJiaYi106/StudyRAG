@@ -61,11 +61,8 @@ def retrieve(query: str, top_k: int | None = None) -> List[Dict[str, Any]]:
     formatted = []
     for doc, score in results:
         # 相似度阈值过滤：低分结果大概率不相关，直接丢弃
-        if score > settings.similarity_threshold:
-            # Chroma 的 similarity_search_with_score 返回的是 L2 距离
-            # 距离越小越相似，分数可能 >1
-            # 我们信任 Chroma 的排序，不做额外阈值过滤
-            pass
+        if score < settings.similarity_threshold:
+            continue
 
         meta = doc.metadata
         excerpt = doc.page_content[:200]  # 截取前 200 字作为摘要
@@ -78,10 +75,6 @@ def retrieve(query: str, top_k: int | None = None) -> List[Dict[str, Any]]:
             "chapter": meta.get("chapter"),
             "score": round(score, 4),
         })
-
-    # 如果所有结果都低于阈值，返回空列表（后续由 Chain 判断为"资料不足"）
-    # 注意：Chroma 使用 L2 距离，分数含义取决于 embedding 模型
-    # 此处保留阈值逻辑框架，实际阈值在集成测试中调优
 
     logger.info(
         f"[Retriever] 检索完成: '{query[:30]}...' → {len(formatted)} 条结果"

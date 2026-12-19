@@ -56,7 +56,9 @@ def get_embeddings() -> Embeddings:
             model=settings.embedding_model,
             openai_api_key=settings.embedding_api_key.get_secret_value(),
             openai_api_base=settings.embedding_api_base,
-            # 智谱不支持 base64 编码，强制使用 float
+            # 部分兼容服务只接收原始文本，不能预先转换为 OpenAI token ID。
+            check_embedding_ctx_length=settings.embedding_model not in {"embedding-2", "embedding-3"},
+            # 兼容不支持 base64 编码的服务。
             model_kwargs={"encoding_format": "float"},
         )
 

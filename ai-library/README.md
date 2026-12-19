@@ -4,10 +4,10 @@
 
 ## 在另一台电脑上恢复
 
-先拉取资料分支。以下命令在 macOS 或 Linux 上使用 Python 3.11。
+从 `master` 分支拉取项目和资料。以下命令在 macOS 或 Linux 上使用 Python 3.11。
 
 ```sh
-git clone --branch ai-library https://github.com/ZJiaYi106/studyrag.git
+git clone --branch master https://github.com/ZJiaYi106/studyrag.git
 cd studyrag
 python3.11 backend/import_ai_library.py --fetch
 ```
@@ -38,7 +38,8 @@ npm run dev -- --host 127.0.0.1
 - 已有本地账号时，在仓库根目录运行 `python backend/import_ai_library.py --restore` 即可。每个文件按内容和所有者去重。重复导入不会多建一份。主动删除后再次运行恢复命令，会把缺失的资料补回来。
 - 首次导入从 [Hugging Face](https://huggingface.co/Xenova/paraphrase-multilingual-MiniLM-L12-v2) 获取固定版本的量化模型和分词器，约 135 MB。使用 384 维本地向量和 BM25，递归分块长度 600 字符、重叠 90 字符。导入过程不需要外部模型密钥，也不发送论文配图。
 - 恢复工具面向 `CHROMA_MODE=embedded` 和 `EMBEDDING_MODEL=local-multilingual-minilm`。已有其他向量模型的知识库请使用新的项目副本，避免混用模型或索引。导入后可在本机 `.env` 配置 `LLM_API_BASE`、`LLM_MODEL`、`LLM_API_KEY` 并重启后端，以启用生成式问答。
-- `backend/data` 下的账号、文档登记、上传副本及索引留在本机。其他用户可以自行上传同一篇公开论文，应用会独立保存和检索。私有文件请使用网页上传，不要放进这个公开目录。
+- 离线恢复期间不会调用模型提取主题和概念。配置好模型并重启后端后，可从「关系图谱 → 图谱控制」补提取，模型会收到资料标题和抽样文字。已有本机提取结果的资料会自动跳过。
+- `backend/data` 下的账号、文档登记、上传副本、图谱缓存及索引留在本机。其他用户可以自行上传同一篇公开论文，应用会独立保存和检索。私有文件请使用网页上传，不要放进这个公开目录。
 
 ## 从哪篇开始读
 

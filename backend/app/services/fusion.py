@@ -14,6 +14,7 @@ RRF 原理：
 """
 
 import logging
+from dataclasses import replace
 from typing import List
 from app.models.search import SearchResult
 
@@ -41,30 +42,23 @@ def reciprocal_rank_fusion(
     if not result_sets:
         return []
 
-    # 用 (content, filename) 作为去重 key
-    rrf_scores: dict[str, float] = {}
-    result_map: dict[str, SearchResult] = {}
-
+    rrf_scores: dict[tuple, float] = {}
+    result_map: dict[tuple, SearchResult] = {}
     for results in result_sets:
+        seen = set()
         for rank, result in enumerate(results, start=1):
-            key = f"{result.content[:80]}|{result.filename}"
-            rrf_score = 1.0 / (k + rank)
-            rrf_scores[key] = rrf_scores.get(key, 0) + rrf_score
-            # 保留分数最高的那个来源的结果
-            if key not in result_map or result.score > result_map[key].score:
-                result_map[key] = result
+            key = result.chunk_key
+            if key in seen:
+                continue
+            seen.add(key)
+            rrf_scores[key] = rrf_scores.get(key, 0) + 1.0 / (k + rank)
+            result_map.setdefault(key, result)
 
-    # 按 RRF 分数降序排列
-    sorted_keys = sorted(rrf_scores.keys(), key=lambda x: rrf_scores[x], reverse=True)
-    top_keys = sorted_keys[:final_top_k]
-
-    fused = []
-    for key in top_keys:
-        result = result_map[key]
-        result.score = round(rrf_scores[key], 4)
-        result.source = "fusion"
-        fused.append(result)
-
+    ordered = sorted(rrf_scores, key=rrf_scores.get, reverse=True)
+    fused = [
+        replace(result_map[key], score=round(rrf_scores[key], 4), source="fusion")
+        for key in ordered[:final_top_k]
+    ]
     logger.info(
         f"[Fusion] RRF 融合: {sum(len(s) for s in result_sets)} 条输入"
         f" → {len(fused)} 条输出"

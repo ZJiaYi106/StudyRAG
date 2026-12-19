@@ -87,25 +87,9 @@ def load_pdf(file_path: str, document_id: str) -> List[Document]:
             except Exception as e:
                 logger.warning(f"[Document Loader] 第{page_num}页 OCR 失败: {e}")
 
-        # VLM：提取页面内嵌图片并生成文字描述，追加到 page_content
-        if not settings.vlm_model or (
-            settings.embedding_model == "local-multilingual-minilm" and not settings.vlm_api_key.get_secret_value()
-        ):
-            continue
-        try:
-            from app.services.ocr import extract_images_from_pdf, describe_image_vlm
-            images = extract_images_from_pdf(file_path, page_num - 1)
-            if images:
-                logger.info(f"[Document Loader] 第{page_num}页提取到 {len(images)} 张图片，启动 VLM...")
-                for img_idx, img_bytes in enumerate(images):
-                    desc = describe_image_vlm(img_bytes)
-                    if desc:
-                        doc.page_content += f"\n[图片{img_idx+1}描述] {desc}"
-                        logger.info(f"[Document Loader] VLM 描述完成: {desc[:60]}...")
-        except ImportError:
-            logger.debug(f"[Document Loader] VLM 依赖缺失，跳过图片分析")
-        except Exception as e:
-            logger.warning(f"[Document Loader] 第{page_num}页 VLM 失败: {e}")
+    if settings.pdf_vision_active:
+        from app.services.ocr import enrich_pdf_figures
+        enrich_pdf_figures(file_path, docs)
 
     logger.info(f"[Document Loader] PDF 加载完成: {filename}, 共 {len(docs)} 页")
     return docs
@@ -170,6 +154,20 @@ def load_markdown(file_path: str, document_id: str) -> List[Document]:
     return docs
 
 
+def markdown_headings(lines):
+    """返回标题行号和标题，跳过反引号或波浪号围出的代码示例。"""
+    fence = ""
+    for index, line in enumerate(lines):
+        marker = re.match(r"^ {0,3}(```+|~~~+)", line)
+        if fence:
+            if marker and marker[1].startswith(fence) and not line[marker.end():].strip():
+                fence = ""
+        elif marker:
+            fence = marker[1]
+        elif re.match(r"^ {0,3}#{1,6}\s+\S", line):
+            yield index, line.strip()
+
+
 def split_by_headers(content: str) -> List[tuple]:
     """
     按 Markdown 标题（# ~ ######）将内容拆分为 (标题, 正文) 元组列表。
@@ -188,11 +186,7 @@ def split_by_headers(content: str) -> List[tuple]:
     lines = content.split("\n")
 
     # 第一步：找出所有标题行的位置和文本
-    header_pattern = re.compile(r"^(#{1,6})\s+(.+)$")
-    headers = []  # [(行号, "原始标题行"), ...]
-    for i, line in enumerate(lines):
-        if header_pattern.match(line):
-            headers.append((i, line.strip()))
+    headers = list(markdown_headings(lines))
 
     if not headers:
         # 没有标题，整个文件作为一个 section
@@ -312,7 +306,7 @@ def load_docx(file_path: str, document_id: str) -> List[Document]:
 
         if is_heading:
             # 保存上一个章节
-            if current_lines:
+            if current_lines or current_title:
                 sections.append((current_title, "\n".join(current_lines)))
             # 开始新章节
             current_title = text

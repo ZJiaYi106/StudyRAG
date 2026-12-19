@@ -4,14 +4,13 @@
 """
 
 import hashlib
-import json
 import os
 import logging
-from threading import Lock
+from filelock import FileLock
+from app.utils.json_store import read_json, write_json
 from typing import Optional
 
 logger = logging.getLogger(__name__)
-_lock = Lock()
 
 
 def _get_store_path() -> str:
@@ -22,21 +21,13 @@ def _get_store_path() -> str:
 
 
 def _load_hashes() -> dict:
-    path = _get_store_path()
-    if not os.path.exists(path):
-        return {}
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except (json.JSONDecodeError, IOError):
-        return {}
+    return read_json(_get_store_path(), {})
 
 
-def _save_hashes(data: dict) -> None:
-    path = _get_store_path()
-    with _lock:
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
+def indexed_digests(owner: str) -> dict[str, str]:
+    """只复用同一账号已登记的指纹，避免每次打开图谱都要重新读原文件。"""
+    return {item["document_id"]: key.split(":", 1)[0]
+            for key, item in _load_hashes().items() if owner and item.get("owner") == owner}
 
 
 def compute_file_hash(file_path: str) -> str:
@@ -66,24 +57,18 @@ def is_duplicate(file_path: str, owner: str = "") -> Optional[str]:
 
 
 def remove_by_document_id(document_id: str) -> None:
-    """根据 document_id 删除 Hash 记录"""
-    hashes = _load_hashes()
-    to_delete = [k for k, v in hashes.items() if v.get("document_id") == document_id]
-    for k in to_delete:
-        del hashes[k]
-    if to_delete:
-        _save_hashes(hashes)
-        logger.info(f"[HashStore] 已删除 {len(to_delete)} 条 Hash 记录 (id={document_id})")
+    path = _get_store_path()
+    with FileLock(path + ".lock"):
+        hashes = _load_hashes()
+        kept = {k: v for k, v in hashes.items() if v["document_id"] != document_id}
+        if len(kept) != len(hashes):
+            write_json(path, kept)
 
 
 def mark_indexed(file_path: str, filename: str, document_id: str, owner: str = "") -> None:
-    """标记文件已入库（复合 key：hash+owner，多用户不冲突）"""
     key = _hash_key(file_path, owner)
-    hashes = _load_hashes()
-    hashes[key] = {
-        "filename": filename,
-        "document_id": document_id,
-        "owner": owner,
-    }
-    _save_hashes(hashes)
-    logger.info(f"[HashStore] 已记录: {filename} (key={key[:32]}...)")
+    path = _get_store_path()
+    with FileLock(path + ".lock"):
+        hashes = _load_hashes()
+        hashes[key] = {"filename": filename, "document_id": document_id, "owner": owner}
+        write_json(path, hashes)

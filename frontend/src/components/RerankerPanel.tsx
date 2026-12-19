@@ -2,12 +2,13 @@
  * 重排模型管理面板
  * - 查询模型状态（未加载 / 加载中 / 已加载）
  * - 选择重排模型（从后端目录）
- * - 手动触发加载（首次需下载 ~1.2GB），加载中轮询状态
+ * - 自动或手动加载本地模型，下载中轮询字节数和校验状态
  * - 卸载已加载模型
- * 未加载时问答仍可用，仅跳过精排。
+ * 未加载时仅保留原问题检索到的片段。
  */
 
 import { useEffect, useState, useCallback } from "react";
+import Icon from "./Icon";
 import { getRerankerStatus, loadReranker, unloadReranker } from "../api/client";
 import type { RerankerStatus } from "../types";
 
@@ -22,7 +23,9 @@ export default function RerankerPanel() {
       const s = await getRerankerStatus();
       setStatus(s);
       setError(s.error ?? null);
-      if (!selected && s.available.length > 0) {
+      if (s.loaded && s.model) {
+        setSelected(s.model);
+      } else if (!selected && s.available.length > 0) {
         const rec = s.available.find((m) => m.recommended) ?? s.available[0];
         setSelected(rec.path);
       }
@@ -38,16 +41,21 @@ export default function RerankerPanel() {
   // 加载中时轮询，直到 loading=false
   useEffect(() => {
     if (!status?.loading) return;
-    const id = window.setInterval(async () => {
+    let active = true;
+    const poll = async () => {
       try {
         const s = await getRerankerStatus();
+        if (!active) return;
         setStatus(s);
-        if (!s.loading) window.clearInterval(id);
+        setError(s.error ?? null);
+        if (!s.loading) return;
       } catch {
-        /* 忽略轮询中的瞬时错误 */
+        // 短暂网络错误后继续轮询。
       }
-    }, 1500);
-    return () => window.clearInterval(id);
+      if (active) timer = window.setTimeout(poll, 1000);
+    };
+    let timer = window.setTimeout(poll, 1000);
+    return () => { active = false; window.clearTimeout(timer); };
   }, [status?.loading]);
 
   const handleLoad = async () => {
@@ -55,6 +63,8 @@ export default function RerankerPanel() {
     setError(null);
     try {
       await loadReranker(selected || undefined);
+      // 即使紧接着的状态请求失败，也会继续轮询已接受的任务。
+      setStatus((prev) => prev && { ...prev, loading: true, error: null });
       await refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : "加载请求失败");
@@ -79,27 +89,28 @@ export default function RerankerPanel() {
   const loaded = status?.loaded ?? false;
   const loading = status?.loading ?? false;
   const available = status?.available ?? [];
+  const progress = status?.progress;
+  const phase = {downloading: "正在下载", verifying: "校验文件", loading: "载入模型", ready: "校验通过"};
+  const percent = progress && progress.total ? 100 * progress.completed / progress.total : 0;
   const badgeClass = loaded ? "ok" : loading ? "busy" : "idle";
 
   return (
-    <div className="reranker-card">
-      <div className="section-heading compact-heading">
-        <div>
-          <span className="eyebrow">RERANK</span>
-          <h2>重排模型</h2>
-        </div>
+    <details className="reranker-card" onToggle={(event) => { if (event.currentTarget.open) void refresh(); }}>
+      <summary>
+        <Icon name="layers" size={18} />
+        重排模型
         <span className={`rerank-badge ${badgeClass}`}>
-          {loaded ? "已加载" : loading ? "加载中" : "未加载"}
+          {loaded ? "已加载" : loading && progress ? phase[progress.phase] + " " + percent.toFixed(0) + "%" : loading ? "加载中…" : error ? "加载失败" : "未加载"}
         </span>
-      </div>
-
+        <Icon name="down" size={16} />
+      </summary>
       <p className="section-description">
-        精排模型首次需下载约 1.2GB，可手动加载。未加载时问答仍可用，仅跳过精排。
+        {loaded ? "使用原问题逐条检查候选片段，过滤相关性过低的内容。" : "重排就绪前，仅使用原问题直接检索到的片段。"}
       </p>
 
       <label className="rerank-field">
         <span className="rerank-field-label">模型</span>
-        <select
+        <span className="select-shell"><select
           className="rerank-select"
           value={selected}
           onChange={(e) => setSelected(e.target.value)}
@@ -111,19 +122,26 @@ export default function RerankerPanel() {
               {m.name} · {m.size}{m.recommended ? "（推荐）" : ""}
             </option>
           ))}
-        </select>
+        </select><Icon name="down" size={16} /></span>
       </label>
 
+      {progress && loading && (
+        <div className="rerank-progress" role="status">
+          <span>{phase[progress.phase]} · {percent.toFixed(1)}%</span>
+          <progress aria-label="重排模型加载进度" value={progress.completed} max={progress.total} />
+          <span>{(progress.completed / 1e6).toFixed(1)} / {(progress.total / 1e6).toFixed(1)} MB</span>
+        </div>
+      )}
       <div className="rerank-actions">
         {loaded ? (
-          <button className="btn-rerank-unload" onClick={handleUnload} disabled={busy}>
+          <button className="liquid btn-rerank-unload" onClick={handleUnload} disabled={busy || loading}>
             卸载模型
           </button>
         ) : (
           <button
-            className="btn-rerank-load"
+            className="liquid btn-rerank-load"
             onClick={handleLoad}
-            disabled={loading || busy}
+            disabled={loading || busy || !selected}
           >
             {loading || busy ? "加载中…" : "加载模型"}
           </button>
@@ -131,10 +149,10 @@ export default function RerankerPanel() {
       </div>
 
       {loaded && status?.model && (
-        <p className="rerank-loaded-name">当前：{status.model}</p>
+        <p className="rerank-loaded-name">{status.model}{progress?.phase === "ready" && " · 文件校验通过"}</p>
       )}
 
       {error && <p className="upload-error rerank-error">{error}</p>}
-    </div>
+    </details>
   );
 }

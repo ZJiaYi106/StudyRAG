@@ -2,7 +2,7 @@
 重排模型管理 API
 手动加载 / 卸载 / 查询状态 / 列出可选模型
 
-模型加载是耗时操作（首次需下载 ~1.2GB），因此：
+模型加载是耗时操作，因此：
 - POST /load 立即返回，加载在后台线程进行；
 - 前端通过 GET /status 轮询，直到 loading=False。
 """
@@ -43,8 +43,8 @@ async def load(body: dict | None = None, user: str = Depends(get_current_user)):
     """
     body = body or {}
     model_path = body.get("model") or _default_model_path()
-    if not model_path:
-        raise HTTPException(status_code=400, detail="未指定模型，且无可选模型")
+    if model_path not in [m["path"] for m in RERANKER_CATALOG] + [settings.rerank_model_path]:
+        raise HTTPException(status_code=400, detail="请从可用重排模型中选择")
 
     started = get_reranker_service().start_load(model_path)
     if not started:
@@ -58,5 +58,6 @@ async def load(body: dict | None = None, user: str = Depends(get_current_user)):
 async def unload(user: str = Depends(get_current_user)):
     """卸载已加载的重排模型，释放内存"""
     logger.info(f"[RerankerAPI] 用户 {user} 卸载重排模型")
-    get_reranker_service().unload()
+    if not get_reranker_service().unload():
+        raise HTTPException(status_code=409, detail="模型正在加载中，暂时无法卸载")
     return get_reranker_service().status()

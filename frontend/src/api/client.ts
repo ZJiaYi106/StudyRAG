@@ -4,6 +4,8 @@
  */
 
 import type {
+  DocumentGraph,
+  KnowledgeGraph,
   DocumentListItem,
   DocumentUploadResponse,
   DeleteResponse,
@@ -26,7 +28,7 @@ const API_BASE = "";
 // Token 管理
 // ================================================================
 
-const TOKEN_KEY = "studyarag_token";
+export const TOKEN_KEY = "studyarag_token";
 
 export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
@@ -165,6 +167,13 @@ export async function uploadDocument(
   if (options?.chunkOverlap !== undefined) {
     params.set("chunk_overlap", String(options.chunkOverlap));
   }
+  if (options?.chunkStrategy === "parent_child") {
+    if (options.parentSize !== undefined) params.set("parent_size", String(options.parentSize));
+    if (options.parentOverlap !== undefined) params.set("parent_overlap", String(options.parentOverlap));
+  }
+  if (options?.chunkStrategy === "semantic" && options.semanticThreshold !== undefined) {
+    params.set("semantic_threshold", String(options.semanticThreshold));
+  }
 
   const queryString = params.toString();
   const url = `${API_BASE}/api/documents${queryString ? "?" + queryString : ""}`;
@@ -184,8 +193,36 @@ export async function uploadDocument(
 }
 
 /** 获取文档列表 */
-export async function listDocuments(): Promise<DocumentListItem[]> {
-  return request<DocumentListItem[]>("/api/documents");
+export async function listDocuments(signal?: AbortSignal): Promise<DocumentListItem[]> {
+  return request<DocumentListItem[]>("/api/documents", { signal, cache: "no-store" });
+}
+
+export function getDocumentGraph(signal: AbortSignal): Promise<DocumentGraph> {
+  return request<DocumentGraph>("/api/documents/graph", { signal, cache: "no-store" });
+}
+
+export function getKnowledgeGraph(signal: AbortSignal): Promise<KnowledgeGraph> {
+  return request<KnowledgeGraph>("/api/documents/graph/knowledge", { signal, cache: "no-store" });
+}
+
+export function extractMissingGraph(): Promise<{ queued: number }> {
+  return request("/api/documents/graph/extract", { method: "POST" });
+}
+
+export function explainEntry(id: string, signal: AbortSignal): Promise<{ text: string }> {
+  return request("/api/documents/graph/explain", {
+    method: "POST", signal, body: JSON.stringify({ entry_id: id }),
+  });
+}
+
+export async function downloadOriginal(doc: DocumentListItem) {
+  const response = await fetch("/api/documents/" + encodeURIComponent(doc.id) + "/original", authOptions());
+  if (!response.ok) throw new Error(await extractError(response));
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(await response.blob());
+  link.download = doc.filename;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(link.href), 30000);
 }
 
 /** 删除文档 */
@@ -269,29 +306,40 @@ export async function askQuestionStream(
 
     const decoder = new TextDecoder();
     let buffer = "";
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) {
+          throw new Error("回答流提前结束，请重试");
+        }
+        buffer += decoder.decode(value, { stream: true });
+        const frames = buffer.split(/\r?\n\r?\n/);
+        buffer = frames.pop() ?? "";
 
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split("\n\n");
-      buffer = lines.pop() || "";
-
-      for (const line of lines) {
-        if (line.startsWith("data: ")) {
-          const data = JSON.parse(line.slice(6)) as ProgressEvent;
+        for (const frame of frames) {
+          const payload = frame.split(/\r?\n/)
+            .filter((line) => line.startsWith("data:"))
+            .map((line) => line.slice(5).trimStart())
+            .join("\n");
+          if (!payload) continue;
+          const data = JSON.parse(payload) as ProgressEvent;
           if (data.step === "result") {
-            onDone(data.answer || "", data.sources || []);
-          } else if (data.step === "token" && data.content) {
-            onToken(data.content);
-          } else if (data.step === "error") {
-            onError(data.message || "问答失败");
+            onDone(data.answer ?? "", data.sources ?? []);
+            return;
+          }
+          if (data.step === "error") {
+            throw new Error(data.message || "问答失败");
+          }
+          if (data.step === "token") {
+            if (data.content) onToken(data.content);
           } else {
             onProgress(data);
           }
         }
       }
+    } finally {
+      void reader.cancel().catch(() => {});
+      reader.releaseLock();
     }
   } catch (err) {
     onError(err instanceof Error ? err.message : "请求失败");

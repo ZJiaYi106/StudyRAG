@@ -1,15 +1,36 @@
 """内存 BM25 索引。写入时构建新版本，正在执行的查询继续读取原快照。"""
 
+import math
 from threading import Lock
+from unicodedata import normalize
 
 import jieba
 from langchain_core.documents import Document
 from rank_bm25 import BM25Okapi
 
+from app.config import settings
 from app.models.search import SearchResult
 from app.services.interfaces import BaseRetriever
 
 Snapshot = tuple[BM25Okapi | None, tuple[Document, ...]]
+
+# 仅剔除功能词和提问套语。否定词、数字及技术缩写仍参与匹配。
+STOP_WORDS = frozenset("""
+的 是 了 和 与 或 在 对 于 将 把 及 也 而 但 从 中 有 为 用 被 到 由 来 吗 呢 啊 么 吧
+这 那 一个 一种 一下 这个 那个 这些 那些 我 我们 你 其 它 它们 他 她 该 所 等 可以 能 要
+什么 什么是 是什么 为何 为什么 怎么 怎样 如何 哪 哪个 哪种 哪些 哪儿 哪里 谁 多少 是否 啥
+请 请问 帮我 告诉 说说 讲讲 简单 简要 详细 介绍 解释 解释一下 描述 说明 定义 简介 含义
+the a an is are was were be been being to and of or that which who what when where why how
+do does did can could would should please explain describe tell me about this these those it
+in on by with for from at as you your i we its some
+""".split())
+
+
+def keywords(text: str) -> list[str]:
+    return [
+        word for word in jieba.cut(normalize("NFKC", text).casefold())
+        if word not in STOP_WORDS and any(c.isalnum() for c in word)
+    ]
 
 
 class BM25Retriever(BaseRetriever):
@@ -17,15 +38,11 @@ class BM25Retriever(BaseRetriever):
         self._snapshot: tuple[BM25Okapi | None, tuple[Document, ...], dict[str, Snapshot]] = (None, (), {})
         self._lock = Lock()
 
-    @staticmethod
-    def _tokenize(text: str) -> list[str]:
-        return [word for word in jieba.cut(text.lower()) if any(c.isalnum() for c in word)]
-
     def _build(self, chunks):
         # 保存独立元数据，避免调用方修改已发布的索引。纯标点片段不参与排名。
         docs, tokens = [], []
         for chunk in chunks:
-            words = self._tokenize(chunk.page_content)
+            words = keywords(chunk.page_content)
             if words:
                 docs.append(Document(page_content=chunk.page_content, metadata=dict(chunk.metadata)))
                 tokens.append(words)
@@ -69,17 +86,25 @@ class BM25Retriever(BaseRetriever):
             index, docs = snapshots.get(owner, (None, ()))
         if index is None:
             return []
-        words = self._tokenize(query)
+        words = list(dict.fromkeys(keywords(query)))
         if not words:
             return []
+        # 用原问题的 IDF 加权覆盖率做绝对过滤，不能把每组中最好的弱匹配当成强证据。
+        # 未见过的专名仍计入分母。小语料中 IDF 可为负，正权重下限保留精确命中。
+        unseen = math.log(2 * index.corpus_size + 1)
+        weights = {w: max(1.0, index.idf.get(w, unseen)) for w in words}
+        threshold = settings.sparse_min_coverage * sum(weights.values())
         scores = index.get_scores(words)
-        # 小语料中命中词的 IDF 也可能为零，应检查实际词频，而非只判断分数。
-        hits = [
-            (i, float(score)) for i, score in enumerate(scores)
-            if (not owner or docs[i].metadata.get("owner") == owner)
-            and (document_ids is None or docs[i].metadata.get("document_id") in document_ids)
-            and any(word in index.doc_freqs[i] for word in words)
-        ]
+        hits = []
+        for i, score in enumerate(scores):
+            meta = docs[i].metadata
+            if owner and meta.get("owner") != owner:
+                continue
+            if document_ids is not None and meta.get("document_id") not in document_ids:
+                continue
+            matched = sum(weight for w, weight in weights.items() if w in index.doc_freqs[i])
+            if matched and matched >= threshold:
+                hits.append((i, float(score)))
         if not hits:
             return []
         hits.sort(key=lambda item: item[1], reverse=True)
