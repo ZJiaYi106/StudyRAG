@@ -29,6 +29,12 @@ pydantic-settings==2.7.1
 
 # --- Chroma 客户端 ---
 chromadb==0.5.23
+# Chroma 0.5 使用旧版 capture 调用约定
+posthog==5.4.0
+filelock>=3.16
+# 多语言 MiniLM 本地索引
+onnxruntime>=1.17,<2
+tokenizers>=0.20,<0.21
 
 # --- 测试 ---
 pytest==8.3.4
@@ -46,3 +52,7 @@ jieba==0.42.1
 
 # --- 评测 ---
 ragas==0.4.3
+# langchain-chroma 0.2.1 限制 NumPy < 2
+numpy==1.26.4
+pyarrow==21.0.0
+datasets==5.0.1

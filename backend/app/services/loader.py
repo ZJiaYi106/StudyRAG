@@ -70,7 +70,7 @@ def load_pdf(file_path: str, document_id: str) -> List[Document]:
 
     # --- OCR + VLM 增强：对文本量少的页面做 OCR，提取图片用 VLM 描述 ---
     for doc in docs:
-        page_num = doc.metadata.get("page", 0) + 1  # 1-indexed
+        page_num = doc.metadata["page"]  # 上一步已转换为展示页码
         text_len = len(doc.page_content.strip())
 
         # OCR：文本少的页面可能是扫描件
@@ -88,6 +88,10 @@ def load_pdf(file_path: str, document_id: str) -> List[Document]:
                 logger.warning(f"[Document Loader] 第{page_num}页 OCR 失败: {e}")
 
         # VLM：提取页面内嵌图片并生成文字描述，追加到 page_content
+        if not settings.vlm_model or (
+            settings.embedding_model == "local-multilingual-minilm" and not settings.vlm_api_key.get_secret_value()
+        ):
+            continue
         try:
             from app.services.ocr import extract_images_from_pdf, describe_image_vlm
             images = extract_images_from_pdf(file_path, page_num - 1)

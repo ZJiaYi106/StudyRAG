@@ -18,16 +18,17 @@ from typing import List
 # LangChain: OpenAIEmbeddings 封装了 OpenAI 兼容的 /v1/embeddings API
 # 通过 openai_api_base 参数可以指向任何兼容服务（如本地部署的模型）
 from langchain_openai import OpenAIEmbeddings
+from langchain_core.embeddings import Embeddings
 
 from app.config import settings
 
 logger = logging.getLogger(__name__)
 
 # 全局单例，避免重复初始化
-_embeddings: OpenAIEmbeddings | None = None
+_embeddings: Embeddings | None = None
 
 
-def get_embeddings() -> OpenAIEmbeddings:
+def get_embeddings() -> Embeddings:
     """
     获取或创建 OpenAIEmbeddings 实例（单例模式）。
     每次调用返回同一个对象，避免重复创建连接。
@@ -42,6 +43,10 @@ def get_embeddings() -> OpenAIEmbeddings:
     - openai_api_base: API 基础 URL（换成其他兼容服务的关键参数）
     """
     global _embeddings
+
+    if _embeddings is None and settings.embedding_model == "local-multilingual-minilm":
+        from app.services.local_minilm import LocalMiniLM
+        _embeddings = LocalMiniLM()
 
     if _embeddings is None:
         logger.info(

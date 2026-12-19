@@ -103,6 +103,8 @@ async def upload_document(
         if not docs:
             raise ValueError("文档解析结果为空，请检查文件内容")
 
+        for doc in docs:
+            doc.metadata["filename"] = file.filename
         page_count = len(docs)
 
         # 4. 切分文档（LangChain Text Splitter，支持策略选择）
@@ -194,7 +196,7 @@ async def delete_document(document_id: str, user: str = Depends(get_current_user
         raise HTTPException(status_code=404, detail=f"文档不存在: {document_id}")
 
     # 校验文档归属（只有文档 owner 才能删除）
-    if record.get("owner") and record["owner"] != user:
+    if record.get("owner") != user:
         raise HTTPException(status_code=403, detail="无权删除该文档，它不属于你。")
 
     filename = record["filename"]
